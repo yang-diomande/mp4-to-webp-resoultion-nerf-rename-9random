@@ -8,7 +8,7 @@ import base64
 st.set_page_config(page_title="MP4 to WebP 일괄 변환기 (랜덤 파일명)", page_icon="🖼️", layout="centered")
 
 st.title("🖼️ 양의 WEBP 변환기")
-st.write("10자리 랜덤 숫자 파일명 & 해상도 너프 & 일괄 다운로드 가능.")
+st.write("앞자리 '10' 고정 8자리 랜덤.")
 st.write("여러 MP4 파일을 선택하면 일괄 변환하며 다운로드할 수 있습니다.")
 
 if "converted_files" not in st.session_state:
@@ -27,25 +27,25 @@ if uploaded_files:
     st.info(f"📁 총 {len(uploaded_files)}개의 파일이 선택되었습니다.")
     
     if st.button("🔄 WEBP로 전체 변환 시작", type="primary", use_container_width=True):
-        total_files = len(uploaded_files)
-        progress_bar = st.progress(0.0)
+        progress_bar = st.progress(0)
         status_text = st.empty()
         
         temp_dir = tempfile.mkdtemp()
         st.session_state.converted_files = []
         st.session_state.download_trigger = False
 
-        start_rand_num = random.randint(100000000, 999999999)
+        start_rand_num = random.randint(0, 99999999)
+        used_nums = set()
 
         for idx, uploaded_file in enumerate(uploaded_files):
-            current_num = start_rand_num + idx
-            
-            if current_num > 999999999:
-                current_num = 100000000 + (current_num - 1000000000)
-                
-            output_name = f"1{current_num}.webp"
+            current_num = (start_rand_num + idx) % 100000000
+            while current_num in used_nums:
+                current_num = (current_num + 1) % 100000000
+            used_nums.add(current_num)
 
-            status_text.text(f"⏳ [{idx + 1}/{total_files}] 변환 중: {uploaded_file.name} ➔ {output_name}")
+            output_name = f"10{current_num:08d}.webp"
+
+            status_text.text(f"⏳ [{idx + 1}/{len(uploaded_files)}] 변환 중: {uploaded_file.name} ➔ {output_name}")
             
             tmp_input_path = os.path.join(temp_dir, uploaded_file.name)
             with open(tmp_input_path, "wb") as f:
@@ -59,7 +59,7 @@ if uploaded_files:
                     '-y',
                     '-i', tmp_input_path,
                     '-vcodec', 'libwebp',
-                    '-filter:v', 'scale=iw*0.417:ih*0.417,fps=fps=min(source_fps\,30)',
+                    '-filter:v', 'scale=iw*0.417:ih*0.417,fps=fps=min(source_fps\\,30)',
                     '-lossless', '0',
                     '-q:v', '53',
                     '-preset', 'default',
@@ -79,9 +79,7 @@ if uploaded_files:
             except Exception as e:
                 st.error(f"❌ {uploaded_file.name} 변환 실패: {e}")
 
-            # 💡 수정된 부분: 첫 번째 파일부터 게이지가 차오르고, 마지막 파일이 끝나면 정확히 1.0(100%)이 되도록 계산
-            current_progress = (idx + 1) / total_files
-            progress_bar.progress(current_progress)
+            progress_bar.progress((idx + 1) / len(uploaded_files))
 
         status_text.empty()
         progress_bar.empty()
